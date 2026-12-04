@@ -3,7 +3,7 @@ import Combine
 import SwiftUI
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let model = TranslationViewModel()
     private let shortcut = GlobalShortcut()
     private let reader = SelectedTextReader()
@@ -148,20 +148,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         cancelSelection()
         reader.refreshPermission()
         if settingsWindow == nil {
+            let size = SettingsView.contentSize
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 560, height: 720),
-                styleMask: [.titled, .closable], backing: .buffered, defer: false
+                contentRect: NSRect(origin: .zero, size: size),
+                styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false
             )
             window.title = "Ben 设置"
             window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: SettingsView(
-                model: model, reader: reader, shortcuts: shortcut
-            ))
+            window.delegate = self
+            SettingsView.install(in: window, model: model, reader: reader, shortcuts: shortcut)
             window.center()
             settingsWindow = window
         }
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === settingsWindow else { return }
+        shortcut.endRecording()
+        NSApp.setActivationPolicy(.accessory)
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard sender.activationPolicy() == .regular, let settingsWindow else { return true }
+        settingsWindow.makeKeyAndOrderFront(nil)
+        return false
     }
 
     @objc private func showAbout() {

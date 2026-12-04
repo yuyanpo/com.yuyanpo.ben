@@ -2,15 +2,214 @@ import AppKit
 import SwiftUI
 
 struct SettingsView: View {
+    private enum Page: CaseIterable {
+        case translation
+        case shortcutsAndPermissions
+
+        var title: String {
+            switch self {
+            case .translation: "翻译"
+            case .shortcutsAndPermissions: "快捷键与权限"
+            }
+        }
+
+        var icon: String {
+            switch self {
+            case .translation: "character.bubble"
+            case .shortcutsAndPermissions: "keyboard"
+            }
+        }
+
+        var iconColor: Color {
+            switch self {
+            case .translation: .blue
+            case .shortcutsAndPermissions: .indigo
+            }
+        }
+    }
+
+    static let contentSize = NSSize(width: 620, height: 580)
+    private static let sidebarWidth: CGFloat = 182
+
+    static func install(in window: NSWindow, model: TranslationViewModel,
+                        reader: SelectedTextReader, shortcuts: GlobalShortcut) {
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.toolbarStyle = .unified
+        window.toolbar = NSToolbar(identifier: "Ben.Settings")
+        window.titlebarSeparatorStyle = .none
+
+        let headerHeight = headerHeight(for: window)
+        let header = SettingsHeaderView(title: Page.translation.title,
+                                        width: window.frame.width - sidebarWidth - 1, height: headerHeight)
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.view = header
+        accessory.layoutAttribute = .trailing
+        window.addTitlebarAccessoryViewController(accessory)
+        window.contentView = NSHostingView(rootView: SettingsView(
+            model: model, reader: reader, shortcuts: shortcuts, headerHeight: headerHeight,
+            updateTitle: { header.title = $0 }
+        ))
+    }
+
+    private static func headerHeight(for window: NSWindow) -> CGFloat {
+        guard let closeButton = window.standardWindowButton(.closeButton), closeButton.superview != nil else {
+            return 52
+        }
+        closeButton.superview?.layoutSubtreeIfNeeded()
+        let buttonFrame = closeButton.convert(closeButton.bounds, to: nil)
+        return 2 * (window.frame.height - buttonFrame.midY)
+    }
+
+    let model: TranslationViewModel
+    let reader: SelectedTextReader
+    let shortcuts: GlobalShortcut
+    let headerHeight: CGFloat
+    let updateTitle: (String) -> Void
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.appearsActive) private var appearsActive
+    @State private var selectedPage: Page = .translation
+
+    var body: some View {
+        HStack(spacing: 0) {
+            sidebar
+            Divider()
+            VStack(alignment: .leading, spacing: 0) {
+                Color.clear.frame(height: headerHeight + 1)
+                switch selectedPage {
+                case .translation:
+                    TranslationSettingsPane(model: model)
+                case .shortcutsAndPermissions:
+                    ShortcutSettingsPane(reader: reader, shortcuts: shortcuts)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea(.container, edges: .top)
+        .onChange(of: selectedPage) { _, page in
+            updateTitle(page.title)
+            if page == .shortcutsAndPermissions {
+                reader.refreshPermission()
+            } else {
+                shortcuts.endRecording()
+            }
+        }
+        .onAppear {
+            updateTitle(selectedPage.title)
+            reader.refreshPermission()
+        }
+        .onDisappear { shortcuts.endRecording() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            shortcuts.endRecording()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+            shortcuts.endRecording()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            reader.refreshPermission()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            reader.refreshPermission()
+        }
+    }
+
+    private var sidebar: some View {
+        VStack(spacing: 0) {
+            Color.clear
+                .frame(height: headerHeight)
+                .contentShape(Rectangle())
+                .gesture(WindowDragGesture())
+                .accessibilityHidden(true)
+            VStack(spacing: 2) {
+                ForEach(Page.allCases, id: \.self) { page in
+                    sidebarRow(page)
+                }
+            }
+            .padding(.horizontal, 9)
+            .padding(.top, 6)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("设置分类")
+        }
+        .frame(width: Self.sidebarWidth)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background {
+            Rectangle()
+                .fill(colorScheme == .dark ? .white.opacity(0.055) : .black.opacity(0.065))
+        }
+    }
+
+    private func sidebarRow(_ page: Page) -> some View {
+        let isSelected = page == selectedPage
+        let selection = appearsActive
+            ? Color(nsColor: .selectedContentBackgroundColor).opacity(colorScheme == .dark ? 0.30 : 0.17)
+            : Color(nsColor: .unemphasizedSelectedContentBackgroundColor)
+        return Button {
+            selectedPage = page
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: page.icon)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white)
+                    .frame(width: 22, height: 22)
+                    .background(page.iconColor, in: RoundedRectangle(cornerRadius: 5))
+                    .accessibilityHidden(true)
+                Text(page.title)
+                    .fontWeight(isSelected ? .semibold : .regular)
+                    .foregroundStyle(.primary)
+            }
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+            .background(isSelected ? selection : .clear, in: RoundedRectangle(cornerRadius: 7))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+private final class SettingsHeaderView: NSView {
+    private let label: NSTextField
+    private let separator = NSBox()
+    private let headerHeight: CGFloat
+
+    var title: String {
+        get { label.stringValue }
+        set {
+            label.stringValue = newValue
+            needsLayout = true
+        }
+    }
+
+    init(title: String, width: CGFloat, height: CGFloat) {
+        label = NSTextField(labelWithString: title)
+        headerHeight = height
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        label.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
+        separator.boxType = .separator
+        addSubview(label)
+        addSubview(separator)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        let labelSize = label.intrinsicContentSize
+        label.frame = NSRect(x: 20, y: bounds.maxY - (headerHeight + labelSize.height) / 2,
+                             width: labelSize.width, height: labelSize.height)
+        separator.frame = NSRect(x: 0, y: bounds.maxY - headerHeight - 1, width: bounds.width, height: 1)
+    }
+}
+
+private struct TranslationSettingsPane: View {
     @ObservedObject var model: TranslationViewModel
-    @ObservedObject var reader: SelectedTextReader
-    @ObservedObject var shortcuts: GlobalShortcut
     @AppStorage("translationDirection") private var direction = TranslationDirection.automatic.rawValue
-    @State private var showsShortcutHelp = false
 
     var body: some View {
         Form {
-            Section("翻译") {
+            Section {
                 Picker("默认服务", selection: Binding(
                     get: { model.selectedProvider },
                     set: { model.selectProvider($0) }
@@ -32,6 +231,19 @@ struct SettingsView: View {
                 }
                 .font(.caption).foregroundStyle(.secondary)
             }
+        }
+        .formStyle(.grouped)
+        .contentMargins(.top, 0, for: .scrollContent)
+    }
+}
+
+private struct ShortcutSettingsPane: View {
+    @ObservedObject var reader: SelectedTextReader
+    @ObservedObject var shortcuts: GlobalShortcut
+    @State private var showsShortcutHelp = false
+
+    var body: some View {
+        Form {
             Section("全局快捷键") {
                 ForEach(ShortcutAction.allCases) { action in
                     shortcutRow(action)
@@ -68,22 +280,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .padding(8)
-        .frame(width: 560, height: 720)
-        .onAppear { reader.refreshPermission() }
-        .onDisappear { shortcuts.endRecording() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
-            shortcuts.endRecording()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
-            shortcuts.endRecording()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            reader.refreshPermission()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
-            reader.refreshPermission()
-        }
+        .contentMargins(.top, 0, for: .scrollContent)
     }
 
     private func shortcutRow(_ action: ShortcutAction) -> some View {
