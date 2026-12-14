@@ -5,11 +5,13 @@ struct SettingsView: View {
     private enum Page: CaseIterable {
         case translation
         case shortcutsAndPermissions
+        case usageStatistics
 
         var title: String {
             switch self {
             case .translation: "翻译"
             case .shortcutsAndPermissions: "快捷键与权限"
+            case .usageStatistics: "使用统计"
             }
         }
 
@@ -17,6 +19,7 @@ struct SettingsView: View {
             switch self {
             case .translation: "character.bubble"
             case .shortcutsAndPermissions: "keyboard"
+            case .usageStatistics: "chart.bar.xaxis"
             }
         }
 
@@ -24,6 +27,7 @@ struct SettingsView: View {
             switch self {
             case .translation: .blue
             case .shortcutsAndPermissions: .indigo
+            case .usageStatistics: .teal
             }
         }
     }
@@ -32,7 +36,7 @@ struct SettingsView: View {
     private static let sidebarWidth: CGFloat = 182
 
     static func install(in window: NSWindow, model: TranslationViewModel,
-                        reader: SelectedTextReader, shortcuts: GlobalShortcut) {
+                        reader: SelectedTextReader, shortcuts: GlobalShortcut, usageStatistics: UsageStatistics) {
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.toolbarStyle = .unified
@@ -47,7 +51,7 @@ struct SettingsView: View {
         accessory.layoutAttribute = .trailing
         window.addTitlebarAccessoryViewController(accessory)
         window.contentView = NSHostingView(rootView: SettingsView(
-            model: model, reader: reader, shortcuts: shortcuts, headerHeight: headerHeight,
+            model: model, reader: reader, shortcuts: shortcuts, usageStatistics: usageStatistics, headerHeight: headerHeight,
             updateTitle: { header.title = $0 }
         ))
     }
@@ -64,6 +68,7 @@ struct SettingsView: View {
     let model: TranslationViewModel
     let reader: SelectedTextReader
     let shortcuts: GlobalShortcut
+    let usageStatistics: UsageStatistics
     let headerHeight: CGFloat
     let updateTitle: (String) -> Void
     @Environment(\.colorScheme) private var colorScheme
@@ -81,6 +86,8 @@ struct SettingsView: View {
                     TranslationSettingsPane(model: model)
                 case .shortcutsAndPermissions:
                     ShortcutSettingsPane(reader: reader, shortcuts: shortcuts)
+                case .usageStatistics:
+                    UsageStatisticsPane(statistics: usageStatistics)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

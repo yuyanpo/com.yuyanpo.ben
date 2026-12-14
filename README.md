@@ -21,6 +21,8 @@
 
 翻译需要联网，原文只发送给当前选定服务；失败时不会自动切换。当前接口无需填写 Key，公开免费服务可能限流或调整。原文与译文不写入日志，不保存翻译历史；重复请求使用内存缓存，退出后清空。
 
+「设置… → 使用统计」显示每日翻译次数。悬停热力图格子可查看日期和当天次数。统计只保存在本机 `~/.ben/usage-stats.json`，不保存翻译内容，可暂停或清空。
+
 ## 本地开发
 
 使用 Xcode 27.1，配置 Apple Development 签名后，打开 `Ben.xcodeproj`，选择 **Ben / My Mac**，按 **⌘R** 运行。也可以在项目目录执行：
@@ -41,6 +43,7 @@ xcodebuild -project Ben.xcodeproj -scheme Ben -configuration Debug \
 - `./scripts/check-shortcuts.sh`：检查快捷键注册、冲突和回滚，不修改 Ben 的用户配置。
 - `./scripts/check-selection-copy.sh`：使用独立剪贴板检查取词兜底和剪贴板恢复。
 - `./scripts/check-baidu.sh`：离线检查百度翻译响应解析与取消处理。
+- `./scripts/check-usage-statistics.sh`：离线检查统计计数、本地存储、暂停和清空，不修改 Ben 的实际数据。
 
 ## 项目结构
 

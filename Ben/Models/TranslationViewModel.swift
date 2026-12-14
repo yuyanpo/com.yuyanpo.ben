@@ -22,15 +22,18 @@ final class TranslationViewModel: ObservableObject {
 
     private let provider: any TranslationProvider
     private let defaults: UserDefaults
+    private let usageStatistics: UsageStatistics?
     private var translationTask: Task<Void, Never>?
     private var originalCopyResetTask: Task<Void, Never>?
     private var translationCopyResetTask: Task<Void, Never>?
     private enum CopySection { case original, translation }
     let speech = TextSpeechController()
 
-    init(provider: any TranslationProvider = OnlineTranslationProvider(), defaults: UserDefaults = .standard) {
+    init(provider: any TranslationProvider = OnlineTranslationProvider(), defaults: UserDefaults = .standard,
+         usageStatistics: UsageStatistics? = nil) {
         self.provider = provider
         self.defaults = defaults
+        self.usageStatistics = usageStatistics
         selectedProvider = TranslationProviderID(rawValue: defaults.string(forKey: "translationProvider") ?? "") ?? .microsoft
     }
 
@@ -96,6 +99,7 @@ final class TranslationViewModel: ObservableObject {
                 self.errorMessage = nil
                 self.isBusy = false
                 self.translationTask = nil
+                self.usageStatistics?.recordSuccess()
             } catch {
                 guard let self, self.request?.id == activeRequest.id, !Task.isCancelled else { return }
                 self.isBusy = false

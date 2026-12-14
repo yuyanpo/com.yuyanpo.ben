@@ -4,7 +4,8 @@ import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    private let model = TranslationViewModel()
+    private lazy var usageStatistics = UsageStatistics()
+    private lazy var model = TranslationViewModel(usageStatistics: usageStatistics)
     private let shortcut = GlobalShortcut()
     private let reader = SelectedTextReader()
     private var statusItem: NSStatusItem?
@@ -48,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         #endif
         NSApp.setActivationPolicy(.accessory)
+        _ = usageStatistics
         NotificationCenter.default.addObserver(
             self, selector: #selector(translateSelection), name: .benTranslateSelection, object: nil
         )
@@ -156,7 +158,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             window.title = "Ben 设置"
             window.isReleasedWhenClosed = false
             window.delegate = self
-            SettingsView.install(in: window, model: model, reader: reader, shortcuts: shortcut)
+            SettingsView.install(in: window, model: model, reader: reader, shortcuts: shortcut,
+                                 usageStatistics: usageStatistics)
             window.center()
             settingsWindow = window
         }
