@@ -13,6 +13,19 @@ final class UsageStatistics: ObservableObject {
         let today: Int?
         let lastSevenDays: Int?
         let weeks: [[Day]]
+
+        static let weekCount = 26
+        static let positiveLevels = 1...5
+
+        var heatmapLevels: [Int: Int] {
+            let counts = Set(weeks.joined().compactMap(\.count).filter { $0 > 0 }).sorted()
+            var levels = [0: 0]
+            for (rank, count) in counts.enumerated() {
+                let position = Double(rank) / Double(max(1, counts.count - 1))
+                levels[count] = 1 + Int((position * Double(Self.positiveLevels.count - 1)).rounded())
+            }
+            return levels
+        }
     }
 
     private struct Pause: Codable, Equatable {
@@ -127,9 +140,10 @@ final class UsageStatistics: ObservableObject {
         let today = calendar.startOfDay(for: date)
         let todayKey = dayKey(today, calendar: calendar)
         let monday = calendar.dateInterval(of: .weekOfYear, for: today)?.start ?? today
-        let weeks = (0..<12).map { week in
+        let weeks = (1...Summary.weekCount).map { week in
             (0..<7).compactMap { weekday -> Day? in
-                guard let day = calendar.date(byAdding: .day, value: (week - 11) * 7 + weekday, to: monday) else { return nil }
+                let offset = (week - Summary.weekCount) * 7 + weekday
+                guard let day = calendar.date(byAdding: .day, value: offset, to: monday) else { return nil }
                 let key = dayKey(day, calendar: calendar)
                 let isFuture = key > todayKey
                 return Day(date: day, count: isFuture ? nil : history?.count(on: key), isFuture: isFuture)

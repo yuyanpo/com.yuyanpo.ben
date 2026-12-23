@@ -18,6 +18,7 @@ private actor ControlledProvider: TranslationProvider {
 @MainActor
 struct UsageStatisticsChecks {
     static func main() async throws {
+        verifyHeatmapLevels()
         let container = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let file = container.appendingPathComponent(".ben/usage-stats.json")
         let domain = "Ben.UsageStatisticsChecks.\(UUID().uuidString)"
@@ -40,8 +41,9 @@ struct UsageStatisticsChecks {
         let statistics = makeStore()
         let initial = statistics.summary(at: clock)
         precondition(statistics.storageError == nil && initial.today == 0 && initial.lastSevenDays == 0)
-        precondition(initial.weeks.count == 12 && initial.weeks.allSatisfy { $0.count == 7 })
-        precondition(initial.weeks[10][6].count == nil && initial.weeks[11][1].isFuture)
+        precondition(initial.weeks.count == 26 && initial.weeks.allSatisfy { $0.count == 7 })
+        precondition(initial.weeks.dropLast().last?[6].count == nil && initial.weeks.last?[1].isFuture == true)
+        precondition(initial.weeks.last?[0].date == calendar.startOfDay(for: start))
         statistics.recordSuccess()
         clock = start.addingTimeInterval(2 * 3600)
         statistics.recordSuccess()
@@ -58,7 +60,7 @@ struct UsageStatisticsChecks {
         advance(1)
         reopened.setEnabled(true)
         let resumed = reopened.summary(at: clock)
-        precondition(resumed.today == 0 && resumed.lastSevenDays == 2 && resumed.weeks[11][2].count == nil)
+        precondition(resumed.today == 0 && resumed.lastSevenDays == 2 && resumed.weeks.last?[2].count == nil)
         reopened.recordSuccess()
         let json = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
         precondition(Set(json.keys) == ["schemaVersion", "startedOn", "dailyCounts", "pauses"])
@@ -89,6 +91,20 @@ struct UsageStatisticsChecks {
 
         try await verifyTranslationHook(damaged, defaults: defaults, date: clock)
         print("Usage statistics: day boundaries, time zone, pause, retention, reload, clear, corruption and translation counting passed")
+    }
+
+    private static func verifyHeatmapLevels() {
+        func levels(_ counts: [Int?]) -> [Int: Int] {
+            let days = counts.map { UsageStatistics.Day(date: .now, count: $0, isFuture: false) }
+            return UsageStatistics.Summary(today: nil, lastSevenDays: nil, weeks: [days]).heatmapLevels
+        }
+
+        precondition(levels([nil, 0]) == [0: 0])
+        precondition(levels([12, 12]) == [0: 0, 12: 1])
+        precondition(levels([20, 11, 12, 12, 15, .max, nil]) == [0: 0, 11: 1, 12: 2, 15: 3, 20: 4, .max: 5])
+        let highUsage = levels(Array(11...80))
+        let ordered = (11...80).compactMap { highUsage[$0] }
+        precondition(ordered == ordered.sorted() && Set(ordered) == Set(1...5))
     }
 
     private static func verifyTranslationHook(_ statistics: UsageStatistics, defaults: UserDefaults, date: Date) async throws {

@@ -22,14 +22,6 @@ struct SettingsView: View {
             case .usageStatistics: "chart.bar.xaxis"
             }
         }
-
-        var iconColor: Color {
-            switch self {
-            case .translation: .blue
-            case .shortcutsAndPermissions: .indigo
-            case .usageStatistics: .teal
-            }
-        }
     }
 
     static let contentSize = NSSize(width: 620, height: 580)
@@ -128,13 +120,13 @@ struct SettingsView: View {
                 .contentShape(Rectangle())
                 .gesture(WindowDragGesture())
                 .accessibilityHidden(true)
-            VStack(spacing: 2) {
+            VStack(spacing: 4) {
                 ForEach(Page.allCases, id: \.self) { page in
                     sidebarRow(page)
                 }
             }
-            .padding(.horizontal, 9)
-            .padding(.top, 6)
+            .padding(.horizontal, 10)
+            .padding(.top, 12)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("设置分类")
         }
@@ -142,31 +134,30 @@ struct SettingsView: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .background {
             Rectangle()
-                .fill(colorScheme == .dark ? .white.opacity(0.055) : .black.opacity(0.065))
+                .fill(colorScheme == .dark ? .white.opacity(0.045) : .black.opacity(0.035))
         }
     }
 
     private func sidebarRow(_ page: Page) -> some View {
         let isSelected = page == selectedPage
         let selection = appearsActive
-            ? Color(nsColor: .selectedContentBackgroundColor).opacity(colorScheme == .dark ? 0.30 : 0.17)
+            ? Color.accentColor.opacity(colorScheme == .dark ? 0.24 : 0.12)
             : Color(nsColor: .unemphasizedSelectedContentBackgroundColor)
         return Button {
             selectedPage = page
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 Image(systemName: page.icon)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.white)
-                    .frame(width: 22, height: 22)
-                    .background(page.iconColor, in: RoundedRectangle(cornerRadius: 5))
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(isSelected && appearsActive ? Color.accentColor : Color.secondary)
+                    .frame(width: 20, height: 20)
                     .accessibilityHidden(true)
                 Text(page.title)
                     .fontWeight(isSelected ? .semibold : .regular)
                     .foregroundStyle(.primary)
             }
-            .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
             .background(isSelected ? selection : .clear, in: RoundedRectangle(cornerRadius: 7))
             .contentShape(Rectangle())
         }
@@ -192,7 +183,7 @@ private final class SettingsHeaderView: NSView {
         label = NSTextField(labelWithString: title)
         headerHeight = height
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: height))
-        label.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
+        label.font = .systemFont(ofSize: NSFont.systemFontSize + 1, weight: .semibold)
         separator.boxType = .separator
         addSubview(label)
         addSubview(separator)
@@ -225,18 +216,25 @@ private struct TranslationSettingsPane: View {
                         Text("\(value.title) · \(value.kind)").tag(value)
                     }
                 }
-                Text(model.selectedProvider.summary)
-                    .font(.caption).foregroundStyle(.secondary)
+            } header: {
+                Text("翻译服务")
+            } footer: {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(model.selectedProvider.summary)
+                    Text("切换服务将在下次翻译时生效，失败时不会自动切换。")
+                    Text("翻译时仅将原文发送给所选服务。公开免费接口可能限流或调整。")
+                }
+            }
+            Section {
                 Picker("翻译方向", selection: $direction) {
                     ForEach(TranslationDirection.allCases) { value in
                         Text(value.title).tag(value.rawValue)
                     }
                 }
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("翻译时会联网，将原文发送给所选服务。切换服务后，下次翻译生效；失败时不会自动切换。")
-                    Text("不保存翻译历史，不记录原文和译文。公开免费接口可能限流或调整。")
-                }
-                .font(.caption).foregroundStyle(.secondary)
+            } header: {
+                Text("语言")
+            } footer: {
+                Text("Ben 不保存翻译历史，也不记录原文和译文。")
             }
         }
         .formStyle(.grouped)
@@ -260,12 +258,11 @@ private struct ShortcutSettingsPane: View {
                     .transaction { $0.animation = nil }
             }
             Section("辅助功能权限") {
-                HStack(spacing: 4) {
-                    Image(systemName: reader.hasPermission ? "checkmark.circle" : "lock")
-                    Text(reader.hasPermission ? "已授权" : "尚未授权")
+                LabeledContent("读取选中文字") {
+                    Label(reader.hasPermission ? "已授权" : "尚未授权",
+                          systemImage: reader.hasPermission ? "checkmark.circle" : "lock")
+                        .foregroundStyle(reader.hasPermission ? Color.green : Color.secondary)
                 }
-                .foregroundStyle(reader.hasPermission ? Color.green : Color.secondary)
-                .accessibilityElement(children: .combine)
                 Text("Ben 在你按快捷键时读取其他软件中选中的文字。手动输入不需要此权限。")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
